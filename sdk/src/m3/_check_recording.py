@@ -397,6 +397,7 @@ def _subject_evidence(
         tool_matchers = {
             "to_have_tool_call",
             "to_have_tool_calls",
+            "to_have_tool_calls_in_order",
             "to_not_have_tool_call",
             "to_have_no_tool_call",
             "to_have_reported_tool_call",

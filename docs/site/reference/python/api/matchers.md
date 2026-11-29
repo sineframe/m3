@@ -134,6 +134,18 @@ to_have_tool_calls(
 Match the complete list of tool names, including repeated calls.
 
 ```python
+to_have_tool_calls_in_order(
+    self,
+    steps: _Sequence[str | _Mapping[str, _Any]],
+    *,
+    server: str | None = None,
+    turn: _TurnSelector | None = None,
+    evidence: _Literal['wire', 'reported', 'any'] = 'wire',
+) -> None
+```
+Match calls that happen in the given order; other calls may sit between them.
+
+```python
 to_have_tool_call(
     self,
     tool: str | None = None,

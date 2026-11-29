@@ -187,6 +187,74 @@ def test_tool_call_list_checks_exact_order_and_unordered_multiset() -> None:
         expect(duplicate_view).to_have_tool_calls(["lookup"], ordered=False)
 
 
+def _lookup_then_save():
+    trace = _trace(second_server="server-a")
+    events = list(trace.events)
+    events[3] = events[3].model_copy(
+        update={
+            "payload": {"params": {"name": "save", "arguments": {"id": 7, "note": "x"}}}
+        }
+    )
+    return trace.model_copy(update={"events": tuple(events)}).view()
+
+
+def test_tool_calls_in_order_matches_steps_left_to_right() -> None:
+    view = _lookup_then_save()
+
+    expect(view).to_have_tool_calls_in_order(["lookup", "save"])
+    expect(view).to_have_tool_calls_in_order(
+        [
+            {"tool": "lookup", "arguments": {"query": "top-secret"}},
+            {"tool": "save", "arguments": {"id": 7}, "arguments_partial": True},
+        ],
+        server="server-a",
+    )
+    expect(view).to_have_tool_calls_in_order(
+        [
+            "lookup",
+            {"tool": "save", "predicate": lambda call: call["arguments"]["id"] == 7},
+        ]
+    )
+    with pytest.raises(
+        AssertionError, match=r'step 2 \("lookup"\) has no matching call after step 1'
+    ):
+        expect(view).to_have_tool_calls_in_order(["save", "lookup"])
+    # Exact arguments by default, as in to_have_tool_call.
+    with pytest.raises(AssertionError, match=r'step 2 \("save"\)'):
+        expect(view).to_have_tool_calls_in_order(
+            ["lookup", {"tool": "save", "arguments": {"id": 7}}]
+        )
+    with pytest.raises(
+        AssertionError, match=r'step 1 \("lookup"\) has no matching call from the start'
+    ):
+        expect(view).to_have_tool_calls_in_order(["lookup", "save"], server="server-b")
+    # One call cannot satisfy two steps.
+    with pytest.raises(AssertionError, match="tool call order mismatch"):
+        expect(view).to_have_tool_calls_in_order(["save", "save"])
+    with pytest.raises(AssertionError, match="tool call order mismatch"):
+        expect(view).to_have_tool_calls_in_order(
+            ["lookup", "save"], evidence="reported"
+        )
+
+
+def test_tool_calls_in_order_rejects_bad_steps_and_reports_predicate_errors() -> None:
+    view = _lookup_then_save()
+    with pytest.raises(TypeError):
+        expect(view).to_have_tool_calls_in_order("lookup")
+    with pytest.raises(ValueError, match="at least two"):
+        expect(view).to_have_tool_calls_in_order(["lookup"])
+    with pytest.raises(ValueError, match="unknown step keys: count"):
+        expect(view).to_have_tool_calls_in_order(
+            ["lookup", {"tool": "save", "count": 1}]
+        )
+    with pytest.raises(ValueError, match="'tool'"):
+        expect(view).to_have_tool_calls_in_order(["lookup", {"arguments": {}}])
+    with pytest.raises(AssertionError, match='predicate raised "KeyError"'):
+        expect(view).to_have_tool_calls_in_order(
+            ["lookup", {"tool": "save", "predicate": lambda call: call["missing"]}]
+        )
+
+
 def test_tool_call_list_filters_server_and_evidence() -> None:
     view = _trace(second_server="server-b").view()
     expect(view).to_have_tool_calls(["lookup", "lookup"])

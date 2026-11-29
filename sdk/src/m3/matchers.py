@@ -877,6 +877,122 @@ class Expectation(_Generic[_SubjectT]):
             f"tool calls mismatch\n{_diff(list(expected), actual, self._redaction_config)}",
         )
 
+    def to_have_tool_calls_in_order(
+        self,
+        steps: _Sequence[str | _Mapping[str, _Any]],
+        *,
+        server: str | None = None,
+        turn: _TurnSelector | None = None,
+        evidence: _Literal["wire", "reported", "any"] = "wire",
+    ) -> None:
+        """Match calls that happen in the given order; other calls may sit between them.
+
+        Each step is a tool name, or a mapping with ``tool`` and optionally ``server``,
+        ``arguments``, ``arguments_partial``, ``status`` and ``predicate``, which mean
+        what they mean in ``to_have_tool_call``. Steps are matched left to right, each
+        to the earliest call after the previous step's match.
+        """
+        if isinstance(steps, (str, bytes)) or not isinstance(steps, _Sequence):
+            raise TypeError("steps must be a sequence of tool names or mappings")
+        if len(steps) < 2:
+            raise ValueError("an order needs at least two steps")
+        if evidence not in {"wire", "reported", "any"}:
+            raise ValueError("tool-call evidence must be 'wire', 'reported', or 'any'")
+        allowed = {
+            "tool",
+            "server",
+            "arguments",
+            "arguments_partial",
+            "status",
+            "predicate",
+        }
+        normalized: list[_Mapping[str, _Any]] = []
+        for step in steps:
+            if isinstance(step, str):
+                step = {"tool": step}
+            if not isinstance(step, _Mapping):
+                raise TypeError("each step must be a tool name or a mapping")
+            unknown = sorted(set(step) - allowed)
+            if unknown:
+                raise ValueError(f"unknown step keys: {', '.join(map(str, unknown))}")
+            if not isinstance(step.get("tool"), str) or not step["tool"]:
+                raise ValueError("each step needs a non-empty 'tool' name")
+            normalized.append(step)
+        requested_turn = _normalize_turn_selector(turn) if turn is not None else None
+        calls: list[dict[str, _Any]] = []
+        for view in self._typed_views():
+            for entry in view.tool_calls:
+                call = (
+                    _resolved_projection(entry)
+                    if evidence == "any"
+                    else _source_projection(entry, evidence)
+                )
+                if call is None:
+                    continue
+                if server is not None and call["server"] != server:
+                    continue
+                if requested_turn is not None:
+                    actual_turn = call["turn"]
+                    if (
+                        actual_turn is _UNAVAILABLE
+                        or actual_turn is None
+                        or _normalize_turn_selector(actual_turn) != requested_turn
+                    ):
+                        continue
+                calls.append(call)
+
+        def step_matches(step: _Mapping[str, _Any], call: _Mapping[str, _Any]) -> bool:
+            if call["tool"] != step["tool"]:
+                return False
+            if step.get("server") is not None and call["server"] != step["server"]:
+                return False
+            if step.get("arguments") is not None and (
+                call["arguments"] is _UNAVAILABLE
+                or not _matches(
+                    call["arguments"],
+                    step["arguments"],
+                    partial=bool(step.get("arguments_partial", False)),
+                )
+            ):
+                return False
+            status = step.get("status")
+            if status is not None and call["status"] != getattr(
+                status, "value", status
+            ):
+                return False
+            predicate = step.get("predicate")
+            return predicate is None or bool(predicate(call))
+
+        position = 0
+        for index, step in enumerate(normalized):
+            try:
+                found = next(
+                    (
+                        offset
+                        for offset in range(position, len(calls))
+                        if step_matches(step, calls[offset])
+                    ),
+                    None,
+                )
+            except Exception as error:
+                self._fail(
+                    f"tool-call predicate raised {_safe(type(error).__name__, self._redaction_config)}"
+                )
+                return
+            if found is None:
+                previous = (
+                    "from the start"
+                    if index == 0
+                    else f"after step {index} ({_safe(normalized[index - 1]['tool'], self._redaction_config)})"
+                )
+                self._fail(
+                    f"tool call order mismatch; step {index + 1} ({_safe(step['tool'], self._redaction_config)}) "
+                    f"has no matching call {previous}; "
+                    f"calls={_safe([call['tool'] for call in calls], self._redaction_config)}"
+                )
+                return
+            position = found + 1
+
     def to_have_tool_call(
         self,
         tool: str | None = None,
