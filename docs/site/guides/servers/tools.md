@@ -59,6 +59,13 @@ test checks that the server advertises both required inputs and returns the
 expected structured quote. A non-error result by itself would not verify the
 quote contract.
 
+Values that come back from a direct call are read-only. Lists arrive as tuples,
+so `input_schema["required"] == ["weight_kg", "zone"]` is false even when the
+server sent exactly that; wrap the value in `list(...)` as the test above does,
+or compare with a tuple. Mappings compare equal to a plain `dict`. Content
+blocks are mappings too: read a text block with `result.content[0]["text"]`,
+not `result.content[0].text`.
+
 For invalid inputs and expected tool errors, continue to [test errors and
 schemas](errors-schemas.md). For the server command setup, see
 [stdio servers](stdio.md).
