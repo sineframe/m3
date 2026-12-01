@@ -74,7 +74,7 @@
 - [Directory readiness](reference-directory-readiness.md): m3 lint --directory checks an MCP server's metadata against the published listing rules of the Claude connector directory, the OpenAI plugin directory and the Muse connector directory, and links each finding to the policy text it comes from.
 - [Managed harness runtimes](reference-managed-runtimes.md): Reference for native harness selection, version resolution, executable acquisition, provenance, cache configuration, leases, and failure behavior.
 - [CLI output and trace limitations](reference-output.md): What each M3 line printed after a pytest run means, and which trace limitations are routine.
-- [pytest integration](reference-pytest.md): Install sf-m3[pytest] or run m3 setup. The plugin adds M3 fixtures, selection, storage integration, and feedback generation while leaving ordinary pytest selection after -- intact.
+- [pytest integration](reference-pytest.md): Install sf-m3[pytest,storage] or run m3 setup. The plugin adds M3 fixtures, selection, storage integration, and feedback generation while leaving ordinary pytest selection after -- intact.
 - [Python SDK reference](reference-python.md): Start with the small package-root surface for ordinary synchronous tests:
 - [Core execution API](reference-python-m3-core.md): The synchronous runtime and cleanup boundary. Construct it with optional environment, store, evaluator, runtime, and harness-cache configuration. Enter it before opening direct clients or agent sessions and close it after all work.
 - [Elicitation plans and direct request handling](reference-python-m3-elicitation.md): Reference for immutable elicitation plans, matching, response actions, and direct SDK request handling.

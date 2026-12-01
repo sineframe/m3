@@ -6,8 +6,15 @@ Install `sf-m3[pytest]` or run `m3 setup`. The plugin adds M3 fixtures,
 selection, storage integration, and feedback generation while leaving ordinary
 pytest selection after `--` intact.
 
-Plain pytest can load the plugin with
-`uv run pytest -p m3.pytest_plugin --results-db .m3/executions.sqlite …`.
+If you want plain pytest to save results to SQLite, install both extras:
+
+```sh
+uv add --dev 'sf-m3[pytest,storage]'
+uv run pytest -p m3.pytest_plugin --results-db .m3/executions.sqlite
+```
+
+The `storage` extra provides SQLAlchemy, which is required by `--results-db`.
+The `pytest` extra alone is enough to load the plugin without SQLite storage.
 Direct pytest needs `-p m3.pytest_plugin` to use the `agent` fixture because
 there is no `pytest11` entry point.
 
